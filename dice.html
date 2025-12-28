@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Dice - Tunnel Bot Casino</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg: var(--tg-theme-bg-color, #0f0f14);
+            --sec-bg: var(--tg-theme-secondary-bg-color, #1b1f3a);
+            --text: var(--tg-theme-text-color, #ffffff);
+            --btn: var(--tg-theme-button-color, #5e8fff);
+            --btn-text: var(--tg-theme-button-text-color, #ffffff);
+            --hint: var(--tg-theme-hint-color, #708499);
+            --dice-white: #ffffff;
+        }
+
+        body {
+            font-family: -apple-system, sans-serif;
+            margin: 0; padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            min-height: 100vh; overflow: hidden;
+        }
+
+        .balance-card {
+            background: var(--sec-bg);
+            padding: 12px 30px; border-radius: 15px;
+            font-size: 24px; font-weight: 800; margin-bottom: 40px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        /* --- 3D КУБИК --- */
+        .scene {
+            width: 100px; height: 100px;
+            perspective: 600px; margin-bottom: 60px;
+        }
+
+        .dice {
+            width: 100%; height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 2s cubic-bezier(0.17, 0.67, 0.1, 1.03);
+        }
+
+        .face {
+            position: absolute; width: 100px; height: 100px;
+            background: var(--dice-white);
+            border: 2px solid #ccc; border-radius: 18px;
+            display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+            padding: 10px; box-sizing: border-box;
+        }
+
+        .dot { width: 18px; height: 18px; background: #333; border-radius: 50%; align-self: center; justify-self: center; }
+        .face-1 .dot { background: #ff4d4d; width: 25px; height: 25px; } /* Красная точка */
+
+        /* Позиции граней */
+        .face-1 { transform: rotateY(0deg) translateZ(50px); display: flex; justify-content: center; align-items: center; }
+        .face-2 { transform: rotateY(180deg) translateZ(50px); }
+        .face-3 { transform: rotateY(90deg) translateZ(50px); }
+        .face-4 { transform: rotateY(-90deg) translateZ(50px); }
+        .face-5 { transform: rotateX(90deg) translateZ(50px); }
+        .face-6 { transform: rotateX(-90deg) translateZ(50px); }
+
+        /* Расположение точек для каждой грани */
+        .face-2 .dot:nth-child(1) { grid-area: 1 / 1; } .face-2 .dot:nth-child(2) { grid-area: 3 / 3; }
+        .face-3 .dot:nth-child(1) { grid-area: 1 / 1; } .face-3 .dot:nth-child(2) { grid-area: 2 / 2; } .face-3 .dot:nth-child(3) { grid-area: 3 / 3; }
+        .face-4 .dot:nth-child(1) { grid-area: 1 / 1; } .face-4 .dot:nth-child(2) { grid-area: 1 / 3; } .face-4 .dot:nth-child(3) { grid-area: 3 / 1; } .face-4 .dot:nth-child(4) { grid-area: 3 / 3; }
+        .face-5 .dot:nth-child(1) { grid-area: 1 / 1; } .face-5 .dot:nth-child(2) { grid-area: 1 / 3; } .face-5 .dot:nth-child(3) { grid-area: 2 / 2; } .face-5 .dot:nth-child(4) { grid-area: 3 / 1; } .face-5 .dot:nth-child(5) { grid-area: 3 / 3; }
+        .face-6 .dot:nth-child(1) { grid-area: 1 / 1; } .face-6 .dot:nth-child(2) { grid-area: 1 / 3; } .face-6 .dot:nth-child(3) { grid-area: 2 / 1; } .face-6 .dot:nth-child(4) { grid-area: 2 / 3; } .face-6 .dot:nth-child(5) { grid-area: 3 / 1; } .face-6 .dot:nth-child(6) { grid-area: 3 / 3; }
+
+        /* --- ИНТЕРФЕЙС --- */
+        .input-group { display: flex; flex-direction: column; align-items: center; gap: 15px; }
+        input {
+            background: var(--sec-bg); border: 2px solid var(--btn); color: white;
+            padding: 15px; border-radius: 12px; text-align: center; font-size: 20px; width: 160px; outline: none;
+        }
+
+        .play-btn {
+            width: 280px; padding: 18px; font-size: 18px; font-weight: bold;
+            border-radius: 15px; border: none; background: var(--btn); color: var(--btn-text);
+            text-transform: uppercase; cursor: pointer;
+        }
+        .play-btn:disabled { opacity: 0.5; }
+
+        .rules {
+            margin-top: 30px; padding: 15px; background: var(--sec-bg);
+            border-radius: 12px; width: 80%; max-width: 300px;
+            font-size: 14px; color: var(--hint); line-height: 1.6;
+        }
+        .rules b { color: var(--text); }
+    </style>
+</head>
+<body>
+
+    <div class="balance-card"><span id="balance-val">0</span> 💰</div>
+
+    <div class="scene">
+        <div class="dice" id="dice">
+            <div class="face face-1"><div class="dot"></div></div>
+            <div class="face face-2"><div class="dot"></div><div class="dot"></div></div>
+            <div class="face face-3"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+            <div class="face face-4"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+            <div class="face face-5"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+            <div class="face face-6"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+        </div>
+    </div>
+
+    <div class="input-group">
+        <input type="number" id="betInput" value="10" min="1" inputmode="numeric">
+        <button class="play-btn" id="playBtn" onclick="rollDice()">Бросить</button>
+    </div>
+
+    <div class="rules">
+        <span style="color:#ff4d4d">●</span> <b>1:</b> x2 Выигрыш | <b>2-5:</b> Ничья | <b>6:</b> Проигрыш
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        
+        const backBtn = tg.BackButton;
+        backBtn.show();
+        backBtn.onClick(() => window.location.href = 'index.html');
+
+        let balance = parseFloat(localStorage.getItem("casino_balance")) || 1000;
+        let sessionProfit = parseFloat(localStorage.getItem("session_profit")) || 0;
+
+        function updateUI() {
+            document.getElementById('balance-val').textContent = balance.toFixed(0);
+            localStorage.setItem("casino_balance", balance);
+            localStorage.setItem("session_profit", sessionProfit);
+        }
+        updateUI();
+
+        function rollDice() {
+            const bet = parseInt(document.getElementById('betInput').value);
+            if (isNaN(bet) || bet > balance || bet <= 0) {
+                tg.showAlert("Ошибка ставки!");
+                return;
+            }
+
+            const btn = document.getElementById('playBtn');
+            const dice = document.getElementById('dice');
+            btn.disabled = true;
+            backBtn.hide();
+
+            balance -= bet;
+            sessionProfit -= bet;
+            updateUI();
+            tg.HapticFeedback.impactOccurred('heavy');
+
+            // --- ПОДКРУТКА ---
+            let result;
+            const rand = Math.random() * 100;
+            if (sessionProfit > 15) {
+                if (rand < 10) result = 1; else if (rand < 60) result = 6; else result = Math.floor(Math.random() * 4) + 2;
+            } else {
+                if (rand < 18) result = 1; else if (rand < 35) result = 6; else result = Math.floor(Math.random() * 4) + 2;
+            }
+
+            // --- АНИМАЦИЯ ---
+            const rotations = {
+                1: { x: 0, y: 0 },
+                2: { x: 0, y: 180 },
+                3: { x: 0, y: -90 },
+                4: { x: 0, y: 90 },
+                5: { x: -90, y: 0 },
+                6: { x: 90, y: 0 }
+            };
+
+            const xRand = (Math.floor(Math.random() * 3) + 5) * 360; 
+            const yRand = (Math.floor(Math.random() * 3) + 5) * 360; 
+
+            dice.style.transform = `rotateX(${rotations[result].x + xRand}deg) rotateY(${rotations[result].y + yRand}deg)`;
+
+            setTimeout(() => {
+                btn.disabled = false;
+                backBtn.show();
+
+                if (result === 1) {
+                    balance += bet * 2;
+                    sessionProfit += bet;
+                    tg.HapticFeedback.notificationOccurred('success');
+                } else if (result >= 2 && result <= 5) {
+                    balance += bet;
+                    tg.HapticFeedback.notificationOccurred('warning');
+                } else {
+                    tg.HapticFeedback.notificationOccurred('error');
+                }
+                updateUI();
+            }, 2100);
+        }
+    </script>
+</body>
+</html>
